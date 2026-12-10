@@ -22,11 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Syncfusion.Compression.Net.Core" Version="*" />
-    <PackageReference Include="Syncfusion.OfficeChart.Net.Core" Version="*" />
-    <PackageReference Include="Syncfusion.EJ2.WordEditor.AspNet.Core" Version="*" />
-    <PackageReference Include="Syncfusion.EJ2.SpellChecker.AspNet.Core" Version="*" />
-    <PackageReference Include="Syncfusion.Licensing" Version="*" />
+    <PackageReference Include="Syncfusion.Compression.Net.Core" Version="34.2.9" />
+    <PackageReference Include="Syncfusion.OfficeChart.Net.Core" Version="34.2.9" />
+    <PackageReference Include="Syncfusion.EJ2.WordEditor.AspNet.Core" Version="34.2.9" />
+    <PackageReference Include="Syncfusion.EJ2.SpellChecker.AspNet.Core" Version="34.2.9" />
+    <PackageReference Include="Syncfusion.Licensing" Version="34.2.9" />
   </ItemGroup>
 
 </Project>
