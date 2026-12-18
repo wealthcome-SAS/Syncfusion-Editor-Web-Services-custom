@@ -21,7 +21,7 @@ jobs:
        continue-on-error: true
      - name: Setup NuGet.exe
        if: steps.gitleaks.outcome != 'success'
-       uses: nuget/setup-nuget@v1
+       uses: nuget/setup-nuget@296fd3ccf8528660c91106efefe2364482f86d6f # v1.2.0
        with:
           nuget-version: latest
      - name: Install the dotnet
