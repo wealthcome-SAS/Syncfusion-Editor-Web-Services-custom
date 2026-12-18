@@ -104,7 +104,8 @@ namespace EJ2APIServices
 
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
         {
-            string licenseKey = string.Empty;
+            // The deployment sets SYNCFUSION_LICENSE, docker-compose sets SYNCFUSION_LICENSE_KEY.
+            string licenseKey = Configuration["SYNCFUSION_LICENSE"] ?? Configuration["SYNCFUSION_LICENSE_KEY"] ?? string.Empty;
             Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense(licenseKey);
 
             if (env.IsDevelopment())
