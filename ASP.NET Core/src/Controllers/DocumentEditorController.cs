@@ -1,10 +1,15 @@
 ﻿using System;
 using Microsoft.AspNetCore.Mvc;
 using System.IO;
+using System.Text;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
+using Syncfusion.DocIO.DLS;
 using Syncfusion.EJ2.DocumentEditor;
 using WDocument = Syncfusion.DocIO.DLS.WordDocument;
+using WFormatType = Syncfusion.DocIO.FormatType;
+using WordDocument = Syncfusion.EJ2.DocumentEditor.WordDocument;
+using FormatType = Syncfusion.EJ2.DocumentEditor.FormatType;
 using SkiaSharp;
 using BitMiracle.LibTiff.Classic;
 
@@ -14,15 +19,38 @@ namespace SyncfusionDocument.Controllers
     [EnableCors("AllowAllOrigins")]
     public class DocumentEditorController : Controller
     {
+        private const long MaxImportBytes = 30_000_000;
+
         [AcceptVerbs("Post")]
         [HttpPost]
         [Route("LoadString")]
         public string LoadString([FromBody]InputParameter data)
         {
-            Syncfusion.EJ2.DocumentEditor.WordDocument document = Syncfusion.EJ2.DocumentEditor.WordDocument.LoadString(data.content, FormatType.Html);
+            WordDocument document = LoadHtml(data.content);
             string json = Newtonsoft.Json.JsonConvert.SerializeObject(document);
             document.Dispose();
             return json;
+        }
+
+        // DocIO downloads the images of an HTML document. The HTML comes from the caller, so
+        // it gets a placeholder instead of each remote image: the service never fetches a URL
+        // given by the caller (SSRF). Inline `data:` images are kept.
+        private static WordDocument LoadHtml(string html)
+        {
+            using (WDocument docIo = new WDocument())
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(html ?? string.Empty)))
+            {
+                docIo.XHTMLValidateOption = XHTMLValidationType.None;
+                docIo.HTMLImportSettings.ImageNodeVisited += ReplaceRemoteImage;
+                docIo.Open(stream, WFormatType.Html);
+                return WordDocument.Load(docIo);
+            }
+        }
+
+        private static void ReplaceRemoteImage(object sender, ImageNodeVisitedEventArgs args)
+        {
+            if (args.Uri == null || !args.Uri.TrimStart().StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                args.ImageStream = GetManifestResourceStream("ImageNotFound.jpg");
         }
 
         public class InputParameter
@@ -33,6 +61,10 @@ namespace SyncfusionDocument.Controllers
         [AcceptVerbs("Post")]
         [HttpPost]
         [Route("Import")]
+        // Kestrel's default body limit, made explicit: the service is public and parses the
+        // whole file in memory.
+        [RequestSizeLimit(MaxImportBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxImportBytes)]
         public string Import(IFormCollection data)
         {
             try 
@@ -59,7 +91,7 @@ namespace SyncfusionDocument.Controllers
                     
                     try 
                     {
-                        document = WordDocument.Load(stream, GetFormatType(type.ToLower()));
+                        document = WordDocument.Load(stream, GetImportFormatType(type));
                         string json = Newtonsoft.Json.JsonConvert.SerializeObject(document);
                         return json;
                     }
@@ -195,7 +227,10 @@ namespace SyncfusionDocument.Controllers
                 {
                     //Hooks MetafileImageParsed event.
                     WordDocument.MetafileImageParsed += OnMetafileImageParsed;
-                    WordDocument document = WordDocument.LoadString(param.content, GetFormatType(param.type.ToLower()));
+                    FormatType format = GetClipboardFormatType(param.type);
+                    WordDocument document = format == FormatType.Html
+                        ? LoadHtml(param.content)
+                        : WordDocument.LoadString(param.content, format);
                     //Unhooks MetafileImageParsed event.
                     WordDocument.MetafileImageParsed -= OnMetafileImageParsed;
                     string json = Newtonsoft.Json.JsonConvert.SerializeObject(document);
@@ -221,16 +256,16 @@ namespace SyncfusionDocument.Controllers
         [Route("RestrictEditing")]
         public string[] RestrictEditing([FromBody]CustomRestrictParameter param)
         {
-            if (param.passwordBase64 == "" && param.passwordBase64 == null)
+            if (param == null || string.IsNullOrEmpty(param.passwordBase64))
                 return null;
             return WordDocument.ComputeHash(param.passwordBase64, param.saltBase64, param.spinCount);
         }
 
-        internal static FormatType GetFormatType(string format)
+        // Word, RTF and text files only: HTML could make the service fetch URLs, and WordML
+        // (.xml) is a format the front never sends.
+        internal static FormatType GetImportFormatType(string format)
         {
-            if (string.IsNullOrEmpty(format))
-                throw new NotSupportedException("EJ2 DocumentEditor does not support this file format.");
-            switch (format.ToLower())
+            switch (format?.ToLowerInvariant())
             {
                 case ".dotx":
                 case ".docx":
@@ -244,10 +279,22 @@ namespace SyncfusionDocument.Controllers
                     return FormatType.Rtf;
                 case ".txt":
                     return FormatType.Txt;
-                case ".xml":
-                    return FormatType.WordML;
+                default:
+                    throw new NotSupportedException("EJ2 DocumentEditor does not support this file format.");
+            }
+        }
+
+        // The formats the editor pastes from the system clipboard.
+        internal static FormatType GetClipboardFormatType(string format)
+        {
+            switch (format?.ToLowerInvariant())
+            {
                 case ".html":
                     return FormatType.Html;
+                case ".rtf":
+                    return FormatType.Rtf;
+                case ".txt":
+                    return FormatType.Txt;
                 default:
                     throw new NotSupportedException("EJ2 DocumentEditor does not support this file format.");
             }
