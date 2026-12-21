@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: syncfusion-custom-pro
+  namespace: syncfusion
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: syncfusion-custom-pro
+  template:
+    metadata:
+      labels:
+        app: syncfusion-custom-pro
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: syncfusion-custom-pro
+          image: 894193278294.dkr.ecr.eu-west-3.amazonaws.com/syncfusion-custom-pro:d4c5440
+          ports:
+            - containerPort: 5000
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            # appsettings.json binds Kestrel to 5001; the Service, probe and tunnel expect 5000.
+            - name: Kestrel__EndPoints__Http__Url
+              value: http://0.0.0.0:5000
+          envFrom:
+            - secretRef:
+                name: syncfusion-custom-pro-environment
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1536Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          readinessProbe:
+            tcpSocket:
+              port: 5000
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: syncfusion-custom-pro
+  namespace: syncfusion
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5000
+      targetPort: 5000
+  selector:
+    app: syncfusion-custom-pro
