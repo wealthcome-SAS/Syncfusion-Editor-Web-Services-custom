@@ -13,6 +13,6 @@ COPY --from=build /app/publish .
 
 USER 1000
 
-EXPOSE 5001
+EXPOSE 5000
 
 ENTRYPOINT ["dotnet", "EJ2APIServices.dll"]
