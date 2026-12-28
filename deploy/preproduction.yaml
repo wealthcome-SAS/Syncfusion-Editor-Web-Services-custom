@@ -30,6 +30,9 @@ spec:
             # appsettings.json binds Kestrel to 5001; the Service, probe and tunnel expect 5000.
             - name: Kestrel__EndPoints__Http__Url
               value: http://0.0.0.0:5000
+            # Lets the cgp-platform pull request previews call the service. Preproduction only.
+            - name: ALLOW_PREVIEW_ORIGINS
+              value: "true"
           envFrom:
             - secretRef:
                 name: syncfusion-custom-pro-environment
