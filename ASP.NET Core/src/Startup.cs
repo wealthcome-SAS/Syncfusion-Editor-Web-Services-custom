@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -10,6 +13,29 @@ namespace EJ2APIServices
     public class Startup
     {
         readonly string CorsPolicy = "AllowAllOrigins";
+
+        static readonly HashSet<string> AllowedOrigins = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+            "https://pro.preprod.wealthcome.fr",
+            "https://pro.wealthcome.fr",
+            "https://v2.pro.preproduction.wealthcome.fr",
+            "https://pro.staging.aws.wealthcome.fr",
+            "https://pro.preproduction.aws.wealthcome.fr",
+            "https://pro.production.aws.wealthcome.fr",
+        };
+
+        // cgp-platform deploys each pull request to its own host. The policy allows
+        // credentials, so the pattern must match the whole origin.
+        static readonly Regex PreviewOrigin = new(
+            @"\Ahttps://pr-[0-9]+\.pro\.preproduction\.aws\.wealthcome\.fr\z",
+            RegexOptions.CultureInvariant);
+
+        static bool IsOriginAllowed(string origin, bool allowPreviewOrigins) =>
+            AllowedOrigins.Contains(origin) || (allowPreviewOrigins && PreviewOrigin.IsMatch(origin));
 
         public Startup(IConfiguration configuration, IWebHostEnvironment env)
         {
@@ -34,24 +60,15 @@ namespace EJ2APIServices
                 options.JsonSerializerOptions.PropertyNamingPolicy = null;
             });
 
+            bool allowPreviewOrigins = Configuration.GetValue<bool>("ALLOW_PREVIEW_ORIGINS");
+
             services.AddCors(options =>
             {
                 options.AddPolicy("AllowAllOrigins",
                     builder =>
                     {
                         builder
-                            .WithOrigins(
-                                "http://localhost:5173",
-                                "http://127.0.0.1:5173",
-                                "http://localhost:5174",
-                                "http://127.0.0.1:5174",
-                                "https://pro.preprod.wealthcome.fr",
-                                "https://pro.wealthcome.fr",
-                                "https://v2.pro.preproduction.wealthcome.fr",
-                                "https://pro.staging.aws.wealthcome.fr",
-                                "https://pro.preproduction.aws.wealthcome.fr",
-                                "https://pro.production.aws.wealthcome.fr"
-                            )
+                            .SetIsOriginAllowed(origin => IsOriginAllowed(origin, allowPreviewOrigins))
                             .AllowAnyMethod()
                             .AllowAnyHeader()
                             .AllowCredentials();
